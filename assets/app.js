@@ -45,7 +45,9 @@ import { createDemoState } from './demo.js';
 const STORAGE_KEY = 'chess-session-tracker:v2';
 const LONGTERM_KEY = 'chess-session-tracker:longterm:v1';
 const LONGTERM_TTL = 24 * 60 * 60 * 1000;
-const POLL_MS = 30_000;
+const POLL_MS = 60_000;
+const CHESSCOM_LIVE_CHECK_MS = 5 * 60_000;
+const MAX_BACKOFF_MS = 5 * 60_000;
 const MANUAL_COOLDOWN_MS = 4_000;
 const DAY = 86_400;
 const HISTORY_DAYS = 90;
@@ -54,8 +56,8 @@ const CHART_POINTS_LIMIT = 300;
 
 const PLACEHOLDER_AVATAR = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-     <rect width="64" height="64" rx="14" fill="#1a2332"/>
-     <text x="32" y="45" font-size="34" text-anchor="middle" fill="#8fb4ff">&#9822;</text>
+     <rect width="64" height="64" rx="14" fill="#1A1D23"/>
+     <text x="32" y="45" font-size="34" text-anchor="middle" fill="#45E6A0">&#9822;</text>
    </svg>`,
 )}`;
 
@@ -96,6 +98,15 @@ const ui = {
   draws: el('draws'),
   playtime: el('playtime'),
   playtimeValue: el('playtime-value'),
+  minimalView: el('minimal-view'),
+  minimalToggle: el('minimal-toggle'),
+  minimalExit: el('minimal-exit'),
+  minimalWins: el('minimal-wins'),
+  minimalLosses: el('minimal-losses'),
+  minimalDraws: el('minimal-draws'),
+  minimalWinrate: el('minimal-winrate'),
+  minimalRating: el('minimal-rating'),
+  minimalStreak: el('minimal-streak'),
   winrateValue: el('winrate-value'),
   accuracyMiniValue: el('accuracy-mini-value'),
   streakValue: el('streak-value'),
@@ -143,6 +154,11 @@ let selectedProvider = state?.provider ?? 'chesscom';
 let noteTimer = null;
 let longterm = { status: 'idle', series: null, fetchedAt: 0, error: '' };
 let liveGame = null;
+let lastLiveCheckAt = 0;
+let backoffUntil = 0;
+let errorStreak = 0;
+let minimalMode = false;
+let minimalClean = false;
 
 /* ---------- утилиты ---------- */
 
@@ -370,6 +386,9 @@ async function startSession(providerId, name, timeClass, period = 'session') {
     liveGame = null;
     loadLongtermCache();
     saveState();
+    if (new URLSearchParams(window.location.search).get('minimal') === '1') {
+      setMinimalMode(true, { clean: true, syncToggle: true });
+    }
     render();
     if (switched) {
       showNote(t('note.switched', { provider: PROVIDER_LABELS[resolvedId] }));
@@ -410,6 +429,7 @@ function endSession() {
   lastError = '';
   lastSyncAt = 0;
   filtersKey = '';
+  setMinimalMode(false, { syncUrl: true });
   longterm = { status: 'idle', series: null, fetchedAt: 0, error: '' };
   saveState();
   render();
@@ -441,6 +461,8 @@ function restartSession() {
 
 async function refresh({ manual = false, reason = '' } = {}) {
   if (!state || state.demo || syncing) return;
+  if (!manual && document.hidden) return;
+  if (!manual && Date.now() < backoffUntil) return;
   if (manual && Date.now() - lastManualAt < MANUAL_COOLDOWN_MS) return;
   if (manual) lastManualAt = Date.now();
 
@@ -459,6 +481,8 @@ async function refresh({ manual = false, reason = '' } = {}) {
     state.lastSyncAt = Date.now();
     lastSyncAt = Date.now();
     lastError = '';
+    errorStreak = 0;
+    backoffUntil = 0;
     showAlert(ui.sessionError, '');
 
     if (games.length > before) {
@@ -466,10 +490,15 @@ async function refresh({ manual = false, reason = '' } = {}) {
       setTimeout(() => { freshGames = 0; }, 2600);
     }
 
-    try {
-      liveGame = (await provider.getCurrentGame?.(state.username)) ?? null;
-    } catch {
-      liveGame = null;
+    const nowMs = Date.now();
+    const liveInterval = state.provider === 'chesscom' ? CHESSCOM_LIVE_CHECK_MS : POLL_MS;
+    if (manual || reason === 'start' || nowMs - lastLiveCheckAt >= liveInterval) {
+      try {
+        liveGame = (await provider.getCurrentGame?.(state.username)) ?? null;
+      } catch {
+        liveGame = null;
+      }
+      lastLiveCheckAt = nowMs;
     }
 
     saveState();
@@ -481,6 +510,12 @@ async function refresh({ manual = false, reason = '' } = {}) {
   } catch (error) {
     lastError = friendlyError(error);
     showAlert(ui.sessionError, lastError);
+    if (!manual) {
+      errorStreak += 1;
+      if (error?.kind === 'ratelimit' || error?.kind === 'network' || error?.kind === 'timeout') {
+        backoffUntil = Date.now() + Math.min(MAX_BACKOFF_MS, POLL_MS * 2 ** Math.min(4, errorStreak));
+      }
+    }
   } finally {
     syncing = false;
     updateStatusText();
@@ -519,6 +554,7 @@ function render() {
   document.body.classList.toggle('has-session', active);
 
   if (!active) {
+    setMinimalMode(false, { syncToggle: true });
     renderSiteTabs();
     updateStatusText();
     return;
@@ -555,6 +591,7 @@ function render() {
   renderAnalytics();
   renderRhythm(summary);
   renderBaseline(summary);
+  renderMinimal(summary);
   renderInsights();
   updateStatusText();
   showAlert(ui.sessionError, lastError);
@@ -669,6 +706,56 @@ function renderPlaytime(summary) {
   ui.playtime.hidden = false;
   ui.playtimeValue.textContent = formatPlayTime(seconds);
   ui.playtime.title = t('session.playtimeTitle');
+}
+
+function setMinimalMode(enabled, { clean = false, syncToggle = true, syncUrl = false } = {}) {
+  const active = Boolean(enabled && state);
+  minimalMode = active;
+  minimalClean = active && clean;
+
+  document.body.classList.toggle('is-minimal', active);
+  document.body.classList.toggle('is-minimal-clean', minimalClean);
+  if (ui.minimalView) ui.minimalView.hidden = !active;
+  if (ui.minimalToggle && syncToggle) ui.minimalToggle.checked = active;
+
+  if (syncUrl) {
+    const url = new URL(window.location.href);
+    if (active && minimalClean) url.searchParams.set('minimal', '1');
+    else url.searchParams.delete('minimal');
+    history.replaceState(null, '', url);
+  }
+}
+
+function renderMinimal(summary) {
+  if (!ui.minimalWins) return;
+
+  const games = summary.rows.slice().reverse();
+  const streaks = computeStreaks(games);
+  const current = streaks.current;
+  const total = summary.total;
+  const winrate = total ? Math.round((summary.wins / total) * 100) : null;
+  const bucket = summary.byClass.length === 1 ? summary.byClass[0] : null;
+  const delta = bucket?.delta ?? null;
+
+  ui.minimalWins.textContent = String(summary.wins);
+  ui.minimalLosses.textContent = String(summary.losses);
+  ui.minimalDraws.textContent = String(summary.draws);
+  ui.minimalWinrate.textContent = winrate == null ? '—' : `${winrate}%`;
+  ui.minimalWinrate.className = 'minimal-value neutral';
+  ui.minimalRating.textContent = delta == null ? '—' : formatDelta(delta);
+  ui.minimalRating.className = `minimal-value ${delta > 0 ? 'success' : delta < 0 ? 'error' : 'neutral'}`;
+
+  if (current.count) {
+    const sign = current.outcome === 'win' ? '+' : current.outcome === 'loss' ? '−' : '=';
+    const icon = current.outcome === 'win' ? '🔥' : current.outcome === 'loss' ? '☁️' : '🤝';
+    ui.minimalStreak.innerHTML = `<span class="streak-icon">${icon}</span>${sign}${current.count}`;
+    ui.minimalStreak.className = `minimal-value ${
+      current.outcome === 'win' ? 'success' : current.outcome === 'loss' ? 'error' : 'neutral'
+    }`;
+  } else {
+    ui.minimalStreak.textContent = '—';
+    ui.minimalStreak.className = 'minimal-value neutral';
+  }
 }
 
 function renderFilters() {
@@ -1531,6 +1618,27 @@ ui.avatar.addEventListener('error', () => {
   ui.avatar.src = PLACEHOLDER_AVATAR;
 });
 
+ui.minimalToggle?.addEventListener('change', () => {
+  if (!state) {
+    ui.minimalToggle.checked = false;
+    return;
+  }
+  setMinimalMode(ui.minimalToggle.checked);
+  render();
+});
+
+ui.minimalExit?.addEventListener('click', () => {
+  setMinimalMode(false, { syncUrl: true });
+  render();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && minimalMode) {
+    setMinimalMode(false, { syncUrl: true });
+    render();
+  }
+});
+
 setInterval(updateStatusText, 1000);
 
 /* ---------- старт ---------- */
@@ -1559,6 +1667,10 @@ setInterval(updateStatusText, 1000);
     loadLongtermCache();
   } else {
     lastSyncAt = Date.now();
+  }
+
+  if (state && params.get('minimal') === '1') {
+    setMinimalMode(true, { clean: true, syncToggle: true });
   }
 
   renderSiteTabs();

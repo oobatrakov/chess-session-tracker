@@ -6,7 +6,10 @@
   <title data-i18n="meta.title">Статистика шахматных сессий — Chess.com и Lichess</title>
   <meta name="description" content="Считает победы, поражения, ничьи и изменение рейтинга за игровую сессию на Chess.com и Lichess, строит график рейтинга и статистику по соперникам и дебютам.">
   <meta name="color-scheme" content="dark">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23121a26'/%3E%3Ctext x='50' y='74' font-size='64' text-anchor='middle' fill='%233ddc84'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231A1D23'/%3E%3Ctext x='50' y='74' font-size='64' text-anchor='middle' fill='%2345E6A0'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
@@ -103,10 +106,17 @@
 
       <div class="session-bar">
         <nav class="chips" id="filters" aria-label="Контроль времени" data-i18n-aria-label="setup.timeClass"></nav>
-        <div class="playtime" id="playtime" hidden>
-          <span class="playtime-icon" aria-hidden="true">⏱</span>
-          <span class="playtime-label" data-i18n="session.playtime">Время за игрой</span>
-          <strong class="playtime-value" id="playtime-value">—</strong>
+        <div class="session-tools">
+          <div class="playtime" id="playtime" hidden>
+            <span class="playtime-icon" aria-hidden="true">⏱</span>
+            <span class="playtime-label" data-i18n="session.playtime">Время за игрой</span>
+            <strong class="playtime-value" id="playtime-value">—</strong>
+          </div>
+          <label class="minimal-switch">
+            <input type="checkbox" id="minimal-toggle">
+            <span class="minimal-switch-track" aria-hidden="true"><span class="minimal-switch-knob"></span></span>
+            <span class="minimal-switch-label" data-i18n="minimal.toggle">Минимал</span>
+          </label>
         </div>
       </div>
 
@@ -293,8 +303,44 @@
   </main>
 
   <footer class="footer" data-i18n="footer.text">
-    Неофициальный проект · обновление раз в 30 секунд · данные из публичных API Chess.com и Lichess
+    Неофициальный проект · обновление раз в 60 секунд · данные из публичных API Chess.com и Lichess
   </footer>
+
+  <section class="minimal-mode" id="minimal-view" hidden aria-label="Минимальный режим для трансляции" data-i18n-aria-label="minimal.aria">
+    <div class="minimal-view">
+      <div class="minimal-strip">
+        <div class="minimal-knight" aria-hidden="true">
+          <span>♞</span>
+          <span class="knight-spacer">&nbsp;</span>
+        </div>
+        <div class="minimal-stat">
+          <strong class="minimal-value win" id="minimal-wins">0</strong>
+          <span data-i18n="session.wins">Победы</span>
+        </div>
+        <div class="minimal-stat">
+          <strong class="minimal-value loss" id="minimal-losses">0</strong>
+          <span data-i18n="session.losses">Поражения</span>
+        </div>
+        <div class="minimal-stat">
+          <strong class="minimal-value draw" id="minimal-draws">0</strong>
+          <span data-i18n="session.draws">Ничьи</span>
+        </div>
+        <div class="minimal-stat">
+          <strong class="minimal-value neutral" id="minimal-winrate">—</strong>
+          <span data-i18n="session.winrate">Винрейт</span>
+        </div>
+        <div class="minimal-stat">
+          <strong class="minimal-value neutral" id="minimal-rating">—</strong>
+          <span data-i18n="minimal.rating">Рейтинг</span>
+        </div>
+        <div class="minimal-stat">
+          <strong class="minimal-value neutral" id="minimal-streak">—</strong>
+          <span data-i18n="session.streak">Серия</span>
+        </div>
+      </div>
+      <button class="minimal-exit" id="minimal-exit" type="button" data-i18n="minimal.exit">Обычный вид</button>
+    </div>
+  </section>
 
   <div class="chart-tip" id="chart-tip" role="tooltip" hidden></div>
 

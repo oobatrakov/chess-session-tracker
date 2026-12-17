@@ -128,6 +128,10 @@ const DICT = {
     'baseline.footer': 'База: {count} {games}',
     'baseline.notEnough': 'Мало истории для сравнения',
     'unit.pp': 'п.п.',
+    'minimal.toggle': 'Минимал',
+    'minimal.exit': 'Обычный вид',
+    'minimal.aria': 'Минимальный режим для трансляции',
+    'minimal.rating': 'Рейтинг',
     'insights.accuracy': 'Точность',
     'insights.accuracyEmpty': 'Нет данных о точности за период',
     'insights.accuracySample': 'партий в выборке: {count}',
@@ -154,7 +158,7 @@ const DICT = {
     'log.result': 'Результат',
     'log.rating': 'Рейтинг',
 
-    'footer.text': 'Неофициальный проект · обновление раз в 30 секунд · данные из публичных API Chess.com и Lichess',
+    'footer.text': 'Неофициальный проект · обновление раз в 60 секунд · данные из публичных API Chess.com и Lichess',
 
     'status.demo': 'демо-режим',
     'status.syncing': 'обновляю…',
@@ -338,6 +342,10 @@ const DICT = {
     'baseline.footer': 'Baseline: {count} {games}',
     'baseline.notEnough': 'Not enough history to compare',
     'unit.pp': 'pp',
+    'minimal.toggle': 'Minimal',
+    'minimal.exit': 'Normal view',
+    'minimal.aria': 'Minimal broadcast mode',
+    'minimal.rating': 'Rating',
     'insights.accuracy': 'Accuracy',
     'insights.accuracyEmpty': 'No accuracy data for this period',
     'insights.accuracySample': 'Games in sample: {count}',
@@ -364,7 +372,7 @@ const DICT = {
     'log.result': 'Result',
     'log.rating': 'Rating',
 
-    'footer.text': 'Unofficial project · updates every 30 seconds · data from public Chess.com and Lichess APIs',
+    'footer.text': 'Unofficial project · updates every 60 seconds · data from public Chess.com and Lichess APIs',
 
     'status.demo': 'demo mode',
     'status.syncing': 'updating…',

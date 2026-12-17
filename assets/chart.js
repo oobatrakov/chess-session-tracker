@@ -5,12 +5,12 @@
 import { getLocale, outcomeLabel, t } from './i18n.js';
 
 export const CLASS_COLORS = {
-  bullet: '#ffb454',
-  blitz: '#6ea8ff',
-  rapid: '#3ddc84',
-  classical: '#c084fc',
-  daily: '#f2c14e',
-  unknown: '#93a4bd',
+  bullet: '#E7B85C',
+  blitz: '#45E6A0',
+  rapid: '#7AF0BD',
+  classical: '#AAB1BB',
+  daily: '#727A86',
+  unknown: '#727A86',
 };
 
 const PAD = { top: 16, right: 14, bottom: 26, left: 46 };

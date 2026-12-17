@@ -5,10 +5,10 @@ import { withRatingHistory } from './session.js';
 const KNIGHT_AVATAR = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-       <stop offset="0" stop-color="#2a3a52"/><stop offset="1" stop-color="#141c28"/>
+       <stop offset="0" stop-color="#2a2e36"/><stop offset="1" stop-color="#14171c"/>
      </linearGradient></defs>
      <rect width="100" height="100" rx="20" fill="url(#g)"/>
-     <text x="50" y="72" font-size="58" text-anchor="middle" fill="#8fb4ff">&#9822;</text>
+     <text x="50" y="72" font-size="58" text-anchor="middle" fill="#45e6a0">&#9822;</text>
    </svg>`,
 )}`;
 
