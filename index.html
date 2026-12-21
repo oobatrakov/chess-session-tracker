@@ -105,7 +105,7 @@
       <p class="alert" id="session-error" role="alert" hidden></p>
 
       <div class="session-bar">
-        <nav class="chips" id="filters" aria-label="Контроль времени" data-i18n-aria-label="setup.timeClass"></nav>
+        <nav class="chips" id="filters" aria-label="Контроль времени за сессию" data-i18n-aria-label="filters.aria"></nav>
         <div class="session-tools">
           <div class="playtime" id="playtime" hidden>
             <span class="playtime-icon" aria-hidden="true">⏱</span>
@@ -119,6 +119,8 @@
           </label>
         </div>
       </div>
+
+      <p class="waiting-note" id="waiting-note" role="status" aria-live="polite" hidden></p>
 
       <div class="score card">
         <div class="score-metrics">
@@ -331,14 +333,17 @@
         </div>
         <div class="minimal-stat">
           <strong class="minimal-value neutral" id="minimal-rating">—</strong>
-          <span data-i18n="minimal.rating">Рейтинг</span>
+          <span id="minimal-rating-label" data-i18n="minimal.rating">Рейтинг</span>
         </div>
         <div class="minimal-stat">
           <strong class="minimal-value neutral" id="minimal-streak">—</strong>
           <span data-i18n="session.streak">Серия</span>
         </div>
       </div>
-      <button class="minimal-exit" id="minimal-exit" type="button" data-i18n="minimal.exit">Обычный вид</button>
+      <div class="minimal-actions">
+        <button class="minimal-exit" id="minimal-exit" type="button" data-i18n="minimal.exit">Обычный вид</button>
+        <button class="minimal-exit minimal-copy" id="minimal-copy" type="button" data-i18n="minimal.copy">Скопировать OBS-ссылку</button>
+      </div>
     </div>
   </section>
 

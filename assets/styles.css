@@ -800,20 +800,38 @@ select:focus-visible {
 }
 
 .rating-delta {
-  font-size: clamp(58px, 13vw, 88px);
+  font-size: clamp(52px, 10vw, 72px);
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rating-delta .rating-current {
+  color: var(--text);
+}
+
+.rating-delta .rating-change {
+  font-size: 0.42em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .rating-delta.up {
   color: var(--win);
-  text-shadow: 0 0 46px rgba(69, 230, 160, 0.3);
 }
 
 .rating-delta.down {
   color: var(--loss);
+}
+
+.rating-delta.up .rating-change {
+  text-shadow: 0 0 46px rgba(69, 230, 160, 0.3);
+}
+
+.rating-delta.down .rating-change {
   text-shadow: 0 0 46px rgba(241, 107, 120, 0.26);
 }
 
@@ -1218,6 +1236,17 @@ td a:hover {
   color: #E8ECF2;
   background: rgba(69, 230, 160, 0.1);
   border: 1px solid rgba(69, 230, 160, 0.3);
+  border-radius: 12px;
+}
+
+.waiting-note {
+  margin: 12px 0 0;
+  padding: 11px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--line);
   border-radius: 12px;
 }
 
@@ -2074,6 +2103,14 @@ html[lang="en"] .tips::before {
 
 .minimal-switch input {
   position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
   opacity: 0;
   pointer-events: none;
 }
@@ -2238,6 +2275,23 @@ html[lang="en"] .tips::before {
   color: var(--text);
 }
 
+.minimal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.minimal-actions .minimal-exit {
+  margin: 0;
+}
+
+.minimal-copy {
+  color: var(--muted);
+}
+
 body.is-minimal {
   overflow: hidden;
 }
@@ -2252,7 +2306,21 @@ body.is-minimal > #chart-tip {
   display: none !important;
 }
 
-body.is-minimal-clean .minimal-exit {
+html:has(body.is-minimal-clean),
+html.is-minimal-clean,
+body.is-minimal-clean {
+  background: transparent;
+}
+
+body.is-minimal-clean::before {
+  display: none;
+}
+
+body.is-minimal-clean .minimal-mode {
+  background: transparent;
+}
+
+body.is-minimal-clean .minimal-actions {
   display: none;
 }
 

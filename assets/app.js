@@ -101,12 +101,15 @@ const ui = {
   minimalView: el('minimal-view'),
   minimalToggle: el('minimal-toggle'),
   minimalExit: el('minimal-exit'),
+  minimalCopy: el('minimal-copy'),
   minimalWins: el('minimal-wins'),
   minimalLosses: el('minimal-losses'),
   minimalDraws: el('minimal-draws'),
   minimalWinrate: el('minimal-winrate'),
   minimalRating: el('minimal-rating'),
+  minimalRatingLabel: el('minimal-rating-label'),
   minimalStreak: el('minimal-streak'),
+  waitingNote: el('waiting-note'),
   winrateValue: el('winrate-value'),
   accuracyMiniValue: el('accuracy-mini-value'),
   streakValue: el('streak-value'),
@@ -585,6 +588,7 @@ function render() {
   renderScoreStats(summary);
   renderPlaytime(summary);
   renderFilters();
+  renderWaiting();
   renderLast10(summary);
   renderLiveGame();
   renderLog(summary);
@@ -602,7 +606,7 @@ function renderRating(summary) {
 
   if (!classes.length) {
     ui.ratingDelta.hidden = false;
-    ui.ratingDelta.textContent = '±0';
+    ui.ratingDelta.textContent = '—';
     ui.ratingDelta.className = 'rating-delta flat';
     ui.ratingRows.hidden = true;
     ui.ratingSub.textContent = t('session.noGames');
@@ -612,12 +616,21 @@ function renderRating(summary) {
   if (classes.length === 1) {
     const bucket = classes[0];
     ui.ratingDelta.hidden = false;
-    ui.ratingDelta.textContent = bucket.delta == null ? '—' : formatDelta(bucket.delta);
-    ui.ratingDelta.className = `rating-delta ${bucket.delta == null ? 'flat' : deltaClass(bucket.delta)}`;
+    if (bucket.current == null) {
+      ui.ratingDelta.textContent = '—';
+      ui.ratingDelta.className = 'rating-delta flat';
+    } else {
+      ui.ratingDelta.innerHTML = `<span class="rating-current">${escapeHtml(String(bucket.current))}</span>${
+        bucket.delta == null
+          ? ''
+          : ` <span class="rating-change">(${escapeHtml(formatDelta(bucket.delta))})</span>`
+      }`;
+      ui.ratingDelta.className = `rating-delta ${bucket.delta == null ? 'flat' : deltaClass(bucket.delta)}`;
+    }
     ui.ratingRows.hidden = true;
     ui.ratingSub.textContent =
       bucket.anchor != null && bucket.current != null
-        ? `${classLabel(bucket.class)} · ${bucket.anchor} → ${bucket.current}`
+        ? `${classLabel(bucket.class)} · ${t('session.ratingFrom', { rating: bucket.anchor })}`
         : t('session.noRatingData');
     return;
   }
@@ -715,6 +728,7 @@ function setMinimalMode(enabled, { clean = false, syncToggle = true, syncUrl = f
 
   document.body.classList.toggle('is-minimal', active);
   document.body.classList.toggle('is-minimal-clean', minimalClean);
+  document.documentElement.classList.toggle('is-minimal-clean', minimalClean);
   if (ui.minimalView) ui.minimalView.hidden = !active;
   if (ui.minimalToggle && syncToggle) ui.minimalToggle.checked = active;
 
@@ -742,8 +756,16 @@ function renderMinimal(summary) {
   ui.minimalDraws.textContent = String(summary.draws);
   ui.minimalWinrate.textContent = winrate == null ? '—' : `${winrate}%`;
   ui.minimalWinrate.className = 'minimal-value neutral';
-  ui.minimalRating.textContent = delta == null ? '—' : formatDelta(delta);
-  ui.minimalRating.className = `minimal-value ${delta > 0 ? 'success' : delta < 0 ? 'error' : 'neutral'}`;
+  if (bucket && bucket.current != null) {
+    ui.minimalRating.textContent = String(bucket.current);
+    ui.minimalRating.className = 'minimal-value neutral';
+    ui.minimalRatingLabel.textContent =
+      delta == null ? t('minimal.rating') : t('minimal.ratingWithDelta', { delta: formatDelta(delta) });
+  } else {
+    ui.minimalRating.textContent = '—';
+    ui.minimalRating.className = 'minimal-value neutral';
+    ui.minimalRatingLabel.textContent = t('minimal.rating');
+  }
 
   if (current.count) {
     const sign = current.outcome === 'win' ? '+' : current.outcome === 'loss' ? '−' : '=';
@@ -759,18 +781,18 @@ function renderMinimal(summary) {
 }
 
 function renderFilters() {
-  const periodGames = selectGames(state.games, {
-    period: state.period,
+  const sessionGames = selectGames(state.games, {
+    period: 'session',
     timeClass: 'all',
     sinceEndTime: state.sinceEndTime,
   });
 
-  const counts = { all: periodGames.length };
-  for (const game of periodGames) {
+  const counts = { all: sessionGames.length };
+  for (const game of sessionGames) {
     counts[game.timeClass] = (counts[game.timeClass] ?? 0) + 1;
   }
 
-  if (!periodGames.length) {
+  if (!sessionGames.length) {
     ui.filters.hidden = true;
     ui.filters.innerHTML = '';
     filtersKey = 'empty';
@@ -779,7 +801,7 @@ function renderFilters() {
   ui.filters.hidden = false;
 
   const options = ['all', ...TIME_CLASSES.filter((timeClass) => counts[timeClass])];
-  const key = `${state.period}|${state.timeClass}|${options.map((timeClass) => `${timeClass}:${counts[timeClass]}`).join(',')}`;
+  const key = `${state.timeClass}|${options.map((timeClass) => `${timeClass}:${counts[timeClass]}`).join(',')}`;
   if (key === filtersKey) return;
   filtersKey = key;
 
@@ -793,6 +815,20 @@ function renderFilters() {
       </button>`;
     })
     .join('');
+}
+
+function renderWaiting() {
+  if (!ui.waitingNote || !state) return;
+
+  const anySession = summarize(state, { timeClass: 'all', period: 'session' }).total;
+  if (state.demo || anySession > 0) {
+    ui.waitingNote.hidden = true;
+    ui.waitingNote.textContent = '';
+    return;
+  }
+
+  ui.waitingNote.textContent = t(state.provider === 'chesscom' ? 'waiting.chesscom' : 'waiting.first');
+  ui.waitingNote.hidden = false;
 }
 
 function renderLast10(summary) {
@@ -1527,6 +1563,8 @@ function applyLanguage(lang, { persist = true } = {}) {
 function updateStatusText() {
   if (!state || !ui.statusText || !ui.statusPill) return;
 
+  ui.statusPill.title = !state.demo && state.provider === 'chesscom' ? t('status.chesscomLag') : '';
+
   if (state.demo) {
     ui.statusPill.dataset.tone = 'demo';
     ui.statusText.textContent = t('status.demo');
@@ -1630,6 +1668,21 @@ ui.minimalToggle?.addEventListener('change', () => {
 ui.minimalExit?.addEventListener('click', () => {
   setMinimalMode(false, { syncUrl: true });
   render();
+});
+
+ui.minimalCopy?.addEventListener('click', async () => {
+  const url = new URL(window.location.href);
+  url.searchParams.set('minimal', '1');
+  const reset = () => {
+    if (ui.minimalCopy) ui.minimalCopy.textContent = t('minimal.copy');
+  };
+  try {
+    await navigator.clipboard.writeText(url.toString());
+    ui.minimalCopy.textContent = t('minimal.copied');
+  } catch {
+    ui.minimalCopy.textContent = t('minimal.copyError');
+  }
+  setTimeout(reset, 2200);
 });
 
 document.addEventListener('keydown', (event) => {
