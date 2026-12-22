@@ -24,6 +24,10 @@ const DICT = {
 
     'nav.demo': 'демо',
     'nav.language': 'Язык',
+    'nav.sections': 'Разделы',
+    'nav.session': 'Сессия',
+    'nav.analytics': 'Аналитика',
+    'nav.insights': 'Инсайты',
 
     'setup.title': 'Статистика сессии',
     'setup.titleAccent': 'на Chess.com и Lichess',
@@ -246,6 +250,10 @@ const DICT = {
 
     'nav.demo': 'demo',
     'nav.language': 'Language',
+    'nav.sections': 'Sections',
+    'nav.session': 'Session',
+    'nav.analytics': 'Analytics',
+    'nav.insights': 'Insights',
 
     'setup.title': 'Session statistics',
     'setup.titleAccent': 'for Chess.com and Lichess',

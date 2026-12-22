@@ -6,23 +6,26 @@
   <title data-i18n="meta.title">Статистика шахматных сессий — Chess.com и Lichess</title>
   <meta name="description" content="Считает победы, поражения, ничьи и изменение рейтинга за игровую сессию на Chess.com и Lichess, строит график рейтинга и статистику по соперникам и дебютам.">
   <meta name="color-scheme" content="dark">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231A1D23'/%3E%3Ctext x='50' y='74' font-size='64' text-anchor='middle' fill='%2345E6A0'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%2307101A'/%3E%3Cg fill='%23D8FF63'%3E%3Crect x='22' y='22' width='25' height='25'/%3E%3Crect x='53' y='53' width='25' height='25'/%3E%3C/g%3E%3Cg fill='none' stroke='%23D8FF63' stroke-width='5'%3E%3Crect x='53' y='22' width='20' height='20'/%3E%3Crect x='22' y='53' width='20' height='20'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-glyph" aria-hidden="true">♞</span>
+      <span class="brand-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       <span>Chess Session Tracker</span>
     </div>
+    <nav class="main-nav" aria-label="Разделы" data-i18n-aria-label="nav.sections">
+      <a class="is-active" href="#session" data-i18n="nav.session">Сессия</a>
+      <a href="#analytics" data-i18n="nav.analytics">Аналитика</a>
+      <a href="#insights" data-i18n="nav.insights">Инсайты</a>
+    </nav>
     <div class="topbar-right">
       <nav class="topbar-links">
         <a href="?demo=1" data-i18n="nav.demo">демо</a>
-        <a href="https://www.chess.com" target="_blank" rel="noreferrer">chess.com ↗</a>
-        <a href="https://lichess.org" target="_blank" rel="noreferrer">lichess ↗</a>
       </nav>
       <div class="lang-switch" id="lang-switch" role="group" aria-label="Язык" data-i18n-aria-label="nav.language">
         <button type="button" class="lang-btn is-active" data-lang="ru" aria-pressed="true">RU</button>
@@ -76,15 +79,17 @@
     </section>
 
     <section id="session" hidden>
-      <div class="player card">
-        <img id="avatar" class="avatar" alt="" width="56" height="56" referrerpolicy="no-referrer">
-        <div class="player-id">
-          <div class="player-name">
-            <span id="display-name"></span>
-            <span class="badge badge--site" id="provider-badge"></span>
-            <span class="badge" id="demo-badge" hidden data-i18n="player.demoBadge">демо</span>
+      <div class="scope">
+        <div class="player">
+          <img id="avatar" class="avatar" alt="" width="56" height="56" referrerpolicy="no-referrer">
+          <div class="player-id">
+            <div class="player-name">
+              <span id="display-name"></span>
+              <span class="badge badge--site" id="provider-badge"></span>
+              <span class="badge" id="demo-badge" hidden data-i18n="player.demoBadge">демо</span>
+            </div>
+            <a id="profile-link" class="player-link" target="_blank" rel="noreferrer"></a>
           </div>
-          <a id="profile-link" class="player-link" target="_blank" rel="noreferrer"></a>
         </div>
         <div class="player-actions">
           <span class="pill" id="status-pill" data-tone="live">
@@ -108,7 +113,7 @@
         <nav class="chips" id="filters" aria-label="Контроль времени за сессию" data-i18n-aria-label="filters.aria"></nav>
         <div class="session-tools">
           <div class="playtime" id="playtime" hidden>
-            <span class="playtime-icon" aria-hidden="true">⏱</span>
+            <span class="playtime-icon" aria-hidden="true">◷</span>
             <span class="playtime-label" data-i18n="session.playtime">Время за игрой</span>
             <strong class="playtime-value" id="playtime-value">—</strong>
           </div>
@@ -122,24 +127,36 @@
 
       <p class="waiting-note" id="waiting-note" role="status" aria-live="polite" hidden></p>
 
-      <div class="score card">
-        <div class="score-metrics">
-          <div class="metric metric--win">
-            <span class="metric-value" id="wins">0</span>
-            <span class="metric-label" data-i18n="session.wins">Победы</span>
-          </div>
-          <div class="metric metric--loss">
-            <span class="metric-value" id="losses">0</span>
-            <span class="metric-label" data-i18n="session.losses">Поражения</span>
-          </div>
-          <div class="metric metric--draw">
-            <span class="metric-value" id="draws">0</span>
-            <span class="metric-label" data-i18n="session.draws">Ничьи</span>
-          </div>
+      <section class="session-block" aria-labelledby="session-title">
+        <div class="section-head">
+          <h1 id="session-title" data-i18n="nav.session">Сессия</h1>
         </div>
 
-        <div class="score-main">
-          <div class="score-side score-side--left">
+        <div class="score">
+          <div class="score-band">
+            <div class="score-metrics">
+              <div class="metric metric--win">
+                <span class="metric-value" id="wins">0</span>
+                <span class="metric-label" data-i18n="session.wins">Победы</span>
+              </div>
+              <div class="metric metric--loss">
+                <span class="metric-value" id="losses">0</span>
+                <span class="metric-label" data-i18n="session.losses">Поражения</span>
+              </div>
+              <div class="metric metric--draw">
+                <span class="metric-value" id="draws">0</span>
+                <span class="metric-label" data-i18n="session.draws">Ничьи</span>
+              </div>
+            </div>
+            <div class="rating">
+              <div class="rating-label" data-i18n="session.rating">Рейтинг за сессию</div>
+              <div class="rating-delta" id="rating-delta">±0</div>
+              <div class="rating-rows" id="rating-rows" hidden></div>
+              <div class="rating-sub" id="rating-sub"></div>
+            </div>
+          </div>
+
+          <div class="score-main">
             <div class="mini-stat">
               <span class="mini-value" id="winrate-value">—</span>
               <span class="mini-label" data-i18n="session.winrate">Винрейт</span>
@@ -148,16 +165,6 @@
               <span class="mini-value" id="accuracy-mini-value">—</span>
               <span class="mini-label" data-i18n="session.accuracy">Средняя точность</span>
             </div>
-          </div>
-
-          <div class="rating">
-            <div class="rating-label" data-i18n="session.rating">Рейтинг за сессию</div>
-            <div class="rating-delta" id="rating-delta">±0</div>
-            <div class="rating-rows" id="rating-rows" hidden></div>
-            <div class="rating-sub" id="rating-sub"></div>
-          </div>
-
-          <div class="score-side score-side--right">
             <div class="mini-stat">
               <span class="mini-value" id="streak-value">—</span>
               <span class="mini-label" data-i18n="session.streak">Серия</span>
@@ -168,17 +175,17 @@
               <div class="color-donuts" id="color-donuts" aria-label="Результат за белых и чёрных" data-i18n-aria-label="session.colorAria"></div>
             </div>
           </div>
-        </div>
 
-        <div class="last-games">
-          <div class="last-games-icons" id="last10"></div>
-          <div class="last-games-empty" id="last10-empty" data-i18n="session.lastGamesEmpty">Пока нет завершённых партий в этой сессии</div>
+          <div class="last-games">
+            <div class="last-games-icons" id="last10"></div>
+            <div class="last-games-empty" id="last10-empty" data-i18n="session.lastGamesEmpty">Пока нет завершённых партий в этой сессии</div>
+          </div>
         </div>
-      </div>
+      </section>
 
       <p class="tips" id="tips" hidden></p>
 
-      <section class="analytics card" aria-labelledby="analytics-title">
+      <section class="analytics" id="analytics" aria-labelledby="analytics-title">
         <div class="analytics-head">
           <div class="analytics-heading">
             <h2 id="analytics-title" data-i18n="analytics.title">Аналитика</h2>
@@ -190,6 +197,7 @@
         <div class="chart-block">
           <div class="chart-head">
             <div class="chart-title" data-i18n="analytics.chartTitle">Рейтинг по партиям</div>
+            <span class="chart-context" data-i18n="nav.analytics">Аналитика</span>
           </div>
           <div class="chart-caption" id="chart-caption"></div>
           <div class="chart" id="chart"></div>
@@ -239,40 +247,40 @@
       </section>
 
       <section class="deep-dive" aria-label="Ритм сессии и сравнение с базой" data-i18n-aria-label="insights.rhythmAria">
-        <article class="insight card">
+        <article class="insight">
           <h3 data-i18n="rhythm.title">Ритм сессии</h3>
           <div class="rhythm" id="rhythm"></div>
         </article>
 
-        <article class="insight card">
+        <article class="insight">
           <h3 data-i18n="baseline.title">Сессия против базы</h3>
           <div class="baseline" id="baseline"></div>
         </article>
       </section>
 
-      <section class="insights" aria-label="Дополнительная статистика" data-i18n-aria-label="insights.title">
-        <article class="insight card">
+      <section class="insights" id="insights" aria-label="Дополнительная статистика" data-i18n-aria-label="insights.title">
+        <article class="insight">
           <h3 data-i18n="insights.accuracy">Точность</h3>
           <div class="insight-value" id="accuracy-value">—</div>
           <div class="insight-sub" id="accuracy-sub"></div>
         </article>
 
-        <article class="insight card">
+        <article class="insight">
           <h3 data-i18n="insights.color">Цвет</h3>
           <div class="color-stats" id="color-stats"></div>
         </article>
 
-        <article class="insight card">
+        <article class="insight">
           <h3 data-i18n="insights.streaks">Серии</h3>
           <div class="streaks" id="streaks"></div>
         </article>
 
-        <article class="insight card">
+        <article class="insight">
           <h3 data-i18n="insights.tod">Когда играешь лучше</h3>
           <div class="time-of-day" id="time-of-day"></div>
         </article>
 
-        <article class="insight card insight--wide">
+        <article class="insight insight--wide">
           <div class="insight-head">
             <h3 data-i18n="insights.longterm">Рейтинг за год</h3>
             <button class="btn btn--ghost btn--sm" id="longterm-btn" type="button" data-i18n="insights.longtermBtn">За 12 месяцев</button>
@@ -282,7 +290,7 @@
         </article>
       </section>
 
-      <details class="log card" id="log">
+      <details class="log" id="log">
         <summary>
           <span class="log-title"><span data-i18n="log.title">Журнал партий сессии</span> <span class="muted" id="log-count"></span></span>
         </summary>
@@ -304,8 +312,12 @@
     </section>
   </main>
 
-  <footer class="footer" data-i18n="footer.text">
-    Неофициальный проект · обновление раз в 60 секунд · данные из публичных API Chess.com и Lichess
+  <footer class="footer">
+    <nav class="footer-links">
+      <a href="https://www.chess.com" target="_blank" rel="noreferrer">chess.com ↗</a>
+      <a href="https://lichess.org" target="_blank" rel="noreferrer">lichess ↗</a>
+    </nav>
+    <span data-i18n="footer.text">Неофициальный проект · обновление раз в 60 секунд · данные из публичных API Chess.com и Lichess</span>
   </footer>
 
   <section class="minimal-mode" id="minimal-view" hidden aria-label="Минимальный режим для трансляции" data-i18n-aria-label="minimal.aria">

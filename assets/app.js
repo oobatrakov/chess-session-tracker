@@ -845,8 +845,9 @@ function renderLast10(summary) {
       const href = game.url ? ` href="${escapeHtml(game.url)}" target="_blank" rel="noreferrer"` : '';
       const tag = game.url ? 'a' : 'span';
       const latest = index === games.length - 1;
+      const symbol = game.outcome === 'win' ? '+' : game.outcome === 'loss' ? '−' : '=';
       const icon = `<${tag} class="game-icon ${game.outcome} ${game.color === 'white' ? 'white' : 'black'}${latest ? ' is-latest' : ''}"${href} title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">
-        <span class="game-color" aria-hidden="true"></span>
+        <span class="game-symbol" aria-hidden="true">${symbol}</span>
       </${tag}>`;
       return latest ? `<span class="latest-wrap">${icon}</span>` : icon;
     })

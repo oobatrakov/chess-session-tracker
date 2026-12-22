@@ -5,12 +5,12 @@
 import { getLocale, outcomeLabel, t } from './i18n.js';
 
 export const CLASS_COLORS = {
-  bullet: '#E7B85C',
-  blitz: '#45E6A0',
-  rapid: '#7AF0BD',
-  classical: '#AAB1BB',
-  daily: '#727A86',
-  unknown: '#727A86',
+  bullet: '#F2C14E',
+  blitz: '#B6F26A',
+  rapid: '#8FB8FF',
+  classical: '#92A2B6',
+  daily: '#64758A',
+  unknown: '#64758A',
 };
 
 const PAD = { top: 16, right: 14, bottom: 26, left: 46 };
@@ -96,6 +96,18 @@ export function buildRatingChart(input, options = {}) {
   const multi = series.length > 1;
   const radius = ordered.length > 140 ? 2.2 : ordered.length > 60 ? 3.2 : 4.2;
 
+  const areaPath = !multi
+    ? (() => {
+        const points = series[0].points;
+        if (points.length < 2) return '';
+        const line = points
+          .map((point, index) => `${index === 0 ? 'M' : 'L'}${xAt(point).toFixed(1)},${yAt(point.value).toFixed(1)}`)
+          .join(' ');
+        const bottom = (height - PAD.bottom).toFixed(1);
+        return `<path class="chart-area" d="${line} L${xAt(points[points.length - 1]).toFixed(1)},${bottom} L${xAt(points[0]).toFixed(1)},${bottom} Z"/>`;
+      })()
+    : '';
+
   const pointKind = (point) => point.kind ?? (point.outcome ? 'game' : 'month');
   const pointAttrs = (point, item) => {
     const attrs = [
@@ -119,7 +131,8 @@ export function buildRatingChart(input, options = {}) {
         .map((point, index) => `${index === 0 ? 'M' : 'L'}${xAt(point).toFixed(1)},${yAt(point.value).toFixed(1)}`)
         .join(' ');
       const color = item.color ?? CLASS_COLORS[item.timeClass] ?? CLASS_COLORS.unknown;
-      return `<path class="chart-line" style="stroke:${color}" d="${line}"/>`;
+      const stroke = multi ? color : 'var(--chart-line, var(--muted))';
+      return `<path class="chart-line" style="stroke:${stroke}" d="${line}"/>`;
     })
     .join('');
 
@@ -159,6 +172,7 @@ export function buildRatingChart(input, options = {}) {
   return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img"
       aria-label="${escapeXml(t('chart.aria', { summary }))}">
     <g class="chart-grid">${grid}</g>
+    ${areaPath}
     ${paths}
     ${dots}
     ${hits}
