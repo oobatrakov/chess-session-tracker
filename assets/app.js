@@ -36,17 +36,19 @@ import {
   computeStreaks,
   computeTimeOfDay,
   computeTips,
-  monthlyRatingSeries,
+  rollingYearWindow,
+  yearRatingSeries,
 } from './insights.js';
-import { buildRatingChart, CLASS_COLORS } from './chart.js';
+import { buildRatingChart, buildYearRatingChart, CLASS_COLORS } from './chart.js';
 import { pickQuote } from './quotes.js';
 import { createDemoState } from './demo.js';
 
 const STORAGE_KEY = 'chess-session-tracker:v2';
-const LONGTERM_KEY = 'chess-session-tracker:longterm:v1';
+const LONGTERM_KEY = 'chess-session-tracker:longterm:v2';
 const LONGTERM_TTL = 24 * 60 * 60 * 1000;
 const POLL_MS = 60_000;
 const CHESSCOM_LIVE_CHECK_MS = 5 * 60_000;
+const JSON_ENRICH_MS = 5 * 60_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
 const MANUAL_COOLDOWN_MS = 4_000;
 const DAY = 86_400;
@@ -56,8 +58,8 @@ const CHART_POINTS_LIMIT = 300;
 
 const PLACEHOLDER_AVATAR = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-     <rect width="64" height="64" rx="14" fill="#1A1D23"/>
-     <text x="32" y="45" font-size="34" text-anchor="middle" fill="#45E6A0">&#9822;</text>
+     <rect width="64" height="64" fill="#122131"/>
+     <text x="32" y="45" font-size="34" text-anchor="middle" fill="#D8FF63">&#9822;</text>
    </svg>`,
 )}`;
 
@@ -110,8 +112,6 @@ const ui = {
   minimalRatingLabel: el('minimal-rating-label'),
   minimalStreak: el('minimal-streak'),
   waitingNote: el('waiting-note'),
-  apiNote: el('api-note'),
-  apiNoteLink: el('api-note-link'),
   winrateValue: el('winrate-value'),
   accuracyMiniValue: el('accuracy-mini-value'),
   streakValue: el('streak-value'),
@@ -142,6 +142,7 @@ const ui = {
   streaks: el('streaks'),
   timeOfDay: el('time-of-day'),
   longtermChart: el('longterm-chart'),
+  longtermLegend: el('longterm-legend'),
   longtermCaption: el('longterm-caption'),
   longtermBtn: el('longterm-btn'),
 };
@@ -157,13 +158,17 @@ let freshGames = 0;
 let chartTipTimer = null;
 let selectedProvider = state?.provider ?? 'chesscom';
 let noteTimer = null;
-let longterm = { status: 'idle', series: null, fetchedAt: 0, error: '' };
+let longterm = { status: 'idle', series: null, fromSec: 0, toSec: 0, fetchedAt: 0, error: '' };
 let liveGame = null;
 let lastLiveCheckAt = 0;
 let backoffUntil = 0;
 let errorStreak = 0;
 let minimalMode = false;
 let minimalClean = false;
+let avatarFailed = false;
+let avatarHydrating = false;
+let avatarChecked = false;
+let lastJsonSyncAt = 0;
 
 /* ---------- утилиты ---------- */
 
@@ -275,14 +280,21 @@ function longtermCacheKey() {
 }
 
 function loadLongtermCache() {
-  longterm = { status: 'idle', series: null, fetchedAt: 0, error: '' };
+  longterm = { status: 'idle', series: null, fromSec: 0, toSec: 0, fetchedAt: 0, error: '' };
   if (!state) return;
   try {
     const raw = localStorage.getItem(longtermCacheKey());
     if (!raw) return;
     const data = JSON.parse(raw);
     if (Date.now() - data.fetchedAt < LONGTERM_TTL && data.series) {
-      longterm = { status: 'ready', series: data.series, fetchedAt: data.fetchedAt, error: '' };
+      longterm = {
+        status: 'ready',
+        series: data.series,
+        fromSec: data.fromSec ?? 0,
+        toSec: data.toSec ?? 0,
+        fetchedAt: data.fetchedAt,
+        error: '',
+      };
     }
   } catch {
     /* кеш не обязателен */
@@ -291,7 +303,15 @@ function loadLongtermCache() {
 
 function saveLongtermCache() {
   try {
-    localStorage.setItem(longtermCacheKey(), JSON.stringify({ fetchedAt: longterm.fetchedAt, series: longterm.series }));
+    localStorage.setItem(
+      longtermCacheKey(),
+      JSON.stringify({
+        fetchedAt: longterm.fetchedAt,
+        fromSec: longterm.fromSec,
+        toSec: longterm.toSec,
+        series: longterm.series,
+      }),
+    );
   } catch {
     /* кеш не обязателен */
   }
@@ -355,6 +375,8 @@ async function startSession(providerId, name, timeClass, period = 'session') {
     const { providerId: resolvedId, profile, switched } = await resolveProfile(providerId, name);
     const provider = getProvider(resolvedId);
     selectedProvider = resolvedId;
+    avatarFailed = false;
+    avatarChecked = true;
     renderSiteTabs();
     renderClassOptions();
 
@@ -362,7 +384,10 @@ async function startSession(providerId, name, timeClass, period = 'session') {
     const nowSec = Math.floor(Date.now() / 1000);
     const fromSec = nowSec - (HISTORY_DAYS + MARGIN_DAYS) * DAY;
     const rawGames = await provider.getGames(profile.username, { fromSec, toSec: nowSec });
-    const games = mergeGames([], rawGames);
+    const freshGames = provider.getFreshGames
+      ? await provider.getFreshGames(profile.username, { fromSec: nowSec - 3 * DAY, toSec: nowSec }).catch(() => [])
+      : [];
+    const games = mergeGames([], [...rawGames, ...freshGames]);
 
     const allowedClasses = provider.classes ?? [];
     const chosenClass = timeClass === 'all' || allowedClasses.includes(timeClass) ? timeClass : 'all';
@@ -387,6 +412,7 @@ async function startSession(providerId, name, timeClass, period = 'session') {
 
     filtersKey = '';
     lastSyncAt = Date.now();
+    lastJsonSyncAt = Date.now();
     lastError = '';
     liveGame = null;
     loadLongtermCache();
@@ -435,7 +461,7 @@ function endSession() {
   lastSyncAt = 0;
   filtersKey = '';
   setMinimalMode(false, { syncUrl: true });
-  longterm = { status: 'idle', series: null, fetchedAt: 0, error: '' };
+  longterm = { status: 'idle', series: null, fromSec: 0, toSec: 0, fetchedAt: 0, error: '' };
   saveState();
   render();
   ui.username?.focus();
@@ -478,9 +504,30 @@ async function refresh({ manual = false, reason = '' } = {}) {
     const provider = getProvider(state.provider);
     const nowSec = Math.floor(Date.now() / 1000);
     const fromSec = nowSec - 3 * DAY;
-    const raw = await provider.getGames(state.username, { fromSec, toSec: nowSec });
+    const raw = provider.getFreshGames
+      ? await provider.getFreshGames(state.username, { fromSec, toSec: nowSec }).catch(() =>
+          provider.getGames(state.username, { fromSec, toSec: nowSec }),
+        )
+      : await provider.getGames(state.username, { fromSec, toSec: nowSec });
     const before = state.games.length;
-    const games = mergeGames(state.games, raw);
+    let games = mergeGames(state.games, raw);
+
+    // PGN быстрый, но без точности. Раз в 5 минут подмешиваем JSON, чтобы
+    // точность/дополнительные поля догнали, когда архив Chess.com оживёт.
+    if (
+      provider.getFreshGames &&
+      state.provider === 'chesscom' &&
+      Date.now() - lastJsonSyncAt >= JSON_ENRICH_MS
+    ) {
+      try {
+        const jsonRaw = await provider.getGames(state.username, { fromSec, toSec: nowSec });
+        const recentJson = jsonRaw.filter((game) => game.endTime >= fromSec && game.endTime <= nowSec);
+        games = mergeGames(games, recentJson);
+        lastJsonSyncAt = Date.now();
+      } catch {
+        /* PGN остаётся основным источником */
+      }
+    }
 
     state.games = games;
     state.lastSyncAt = Date.now();
@@ -535,16 +582,30 @@ async function loadLongterm() {
   try {
     const provider = getProvider(state.provider);
     const nowSec = Math.floor(Date.now() / 1000);
-    const games = await provider.getGames(state.username, { fromSec: nowSec - 365 * DAY, toSec: nowSec });
+    const rawGames = await provider.getGames(state.username, { fromSec: nowSec - 365 * DAY, toSec: nowSec });
+    const freshGames = provider.getFreshGames
+      ? await provider.getFreshGames(state.username, { fromSec: nowSec - 3 * DAY, toSec: nowSec }).catch(() => [])
+      : [];
+    const games = mergeGames([], [...rawGames, ...freshGames], { limit: Infinity });
+    const window = rollingYearWindow(nowSec);
     longterm = {
       status: 'ready',
-      series: monthlyRatingSeries(games),
+      series: yearRatingSeries(games, window),
+      fromSec: window.fromSec,
+      toSec: window.toSec,
       fetchedAt: Date.now(),
       error: '',
     };
     saveLongtermCache();
   } catch (error) {
-    longterm = { status: 'error', series: null, fetchedAt: 0, error: friendlyError(error) };
+    longterm = {
+      status: 'error',
+      series: null,
+      fromSec: 0,
+      toSec: 0,
+      fetchedAt: 0,
+      error: friendlyError(error),
+    };
   }
 
   renderLongterm();
@@ -557,7 +618,6 @@ function render() {
   if (ui.setup) ui.setup.hidden = active;
   if (ui.session) ui.session.hidden = !active;
   document.body.classList.toggle('has-session', active);
-  renderApiNote();
 
   if (!active) {
     setMinimalMode(false, { syncToggle: true });
@@ -567,7 +627,8 @@ function render() {
   }
 
   const provider = getProvider(state.provider);
-  ui.avatar.src = state.avatar || PLACEHOLDER_AVATAR;
+  const avatarSrc = state.avatar && !avatarFailed ? state.avatar : PLACEHOLDER_AVATAR;
+  if (ui.avatar.getAttribute('src') !== avatarSrc) ui.avatar.src = avatarSrc;
   ui.avatar.alt = t('player.avatar', { name: state.displayName || state.username });
   ui.displayName.textContent = state.displayName || state.username;
   ui.profileLink.textContent = profileLabel(state.profileUrl, state.username);
@@ -604,8 +665,27 @@ function render() {
   showAlert(ui.sessionError, lastError);
 }
 
-function renderRating(summary) {
-  const classes = summary.byClass.filter((bucket) => bucket.games > 0);
+async function hydrateAvatar() {
+  if (!state || state.demo || avatarChecked) return;
+  avatarChecked = true;
+  avatarHydrating = true;
+  try {
+    const profile = await getProvider(state.provider).getProfile(state.username);
+    if (profile?.avatar && state && state.username === profile.username) {
+      const changed = state.avatar !== profile.avatar;
+      state.avatar = profile.avatar;
+      avatarFailed = false;
+      saveState();
+      if (changed) render();
+    }
+  } catch {
+    /* аватар необязателен: остаётся лаймовый конь */
+  } finally {
+    avatarHydrating = false;
+  }
+}
+
+function renderRating(summary) {  const classes = summary.byClass.filter((bucket) => bucket.games > 0);
 
   if (!classes.length) {
     ui.ratingDelta.hidden = false;
@@ -860,15 +940,6 @@ function renderLast10(summary) {
     ui.last10.classList.remove('is-fresh');
     void ui.last10.offsetWidth;
     ui.last10.classList.add('is-fresh');
-  }
-}
-
-function renderApiNote() {
-  if (!ui.apiNote) return;
-  const visible = Boolean(state && !state.demo && state.provider === 'chesscom');
-  ui.apiNote.hidden = !visible;
-  if (visible && ui.apiNoteLink) {
-    ui.apiNoteLink.href = `https://www.chess.com/games/archive/${encodeURIComponent(state.username)}`;
   }
 }
 
@@ -1468,10 +1539,7 @@ function renderLongterm() {
   ui.longtermBtn.textContent = loading ? t('insights.longtermLoading') : t('insights.longtermBtn');
 
   if (longterm.series) {
-    const classes =
-      state.timeClass === 'all'
-        ? Object.keys(longterm.series).filter((timeClass) => TIME_CLASSES.includes(timeClass))
-        : [state.timeClass];
+    const classes = Object.keys(longterm.series).filter((timeClass) => TIME_CLASSES.includes(timeClass));
 
     const series = classes
       .filter((timeClass) => (longterm.series[timeClass] ?? []).length)
@@ -1483,7 +1551,25 @@ function renderLongterm() {
       }));
 
     if (series.length) {
-      ui.longtermChart.innerHTML = buildRatingChart(series, { height: 220, showOutcomes: false });
+      const window =
+        longterm.fromSec && longterm.toSec
+          ? { fromSec: longterm.fromSec, toSec: longterm.toSec }
+          : rollingYearWindow(Math.floor((longterm.fetchedAt || Date.now()) / 1000));
+      const width = Math.max(280, Math.round(ui.longtermChart.clientWidth || 900));
+      ui.longtermChart.innerHTML = buildYearRatingChart(series, {
+        width,
+        height: 260,
+        fromSec: window.fromSec,
+        toSec: window.toSec,
+      });
+      if (ui.longtermLegend) {
+        ui.longtermLegend.innerHTML = series
+          .map(
+            (item) =>
+              `<span class="legend-item"><i class="legend-swatch" style="background:${item.color}"></i>${escapeHtml(item.label)}</span>`,
+          )
+          .join('');
+      }
       const parts = series.map((item) => {
         const first = item.points[0];
         const last = item.points[item.points.length - 1];
@@ -1496,6 +1582,8 @@ function renderLongterm() {
       return;
     }
   }
+
+  if (ui.longtermLegend) ui.longtermLegend.innerHTML = '';
 
   if (longterm.status === 'error') {
     ui.longtermChart.innerHTML = `<div class="chart-empty">${escapeHtml(longterm.error)}</div>`;
@@ -1574,8 +1662,6 @@ function applyLanguage(lang, { persist = true } = {}) {
 
 function updateStatusText() {
   if (!state || !ui.statusText || !ui.statusPill) return;
-
-  ui.statusPill.title = !state.demo && state.provider === 'chesscom' ? t('status.chesscomLag') : '';
 
   if (state.demo) {
     ui.statusPill.dataset.tone = 'demo';
@@ -1665,7 +1751,17 @@ document.addEventListener('visibilitychange', () => {
 });
 
 ui.avatar.addEventListener('error', () => {
+  avatarFailed = true;
   ui.avatar.src = PLACEHOLDER_AVATAR;
+});
+
+// Chess.com отдаёт служебную картинку-заглушку маленького размера, если
+// пользователь не загрузил аватар. Показываем вместо неё лаймового коня.
+ui.avatar.addEventListener('load', () => {
+  if (!ui.avatar.src.startsWith('data:') && ui.avatar.naturalWidth > 0 && ui.avatar.naturalWidth <= 128) {
+    avatarFailed = true;
+    ui.avatar.src = PLACEHOLDER_AVATAR;
+  }
 });
 
 ui.minimalToggle?.addEventListener('change', () => {
@@ -1749,5 +1845,6 @@ setInterval(updateStatusText, 1000);
   }
 
   if (state && !state.demo) startPolling();
+  if (state && !state.demo) hydrateAvatar();
   if (!state) ui.username.focus();
 })();

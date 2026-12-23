@@ -181,3 +181,124 @@ export function buildRatingChart(input, options = {}) {
     <text class="chart-axis" x="${width - PAD.right}" y="${height - 8}" text-anchor="end">${axisFormat(maxTime)}</text>
   </svg>`;
 }
+
+/**
+ * Годовой график: время по X, все 12 месяцев подписаны, по одной точке на игру
+ * (или на день/неделю после агрегации). Три линии — три контроля.
+ */
+export function buildYearRatingChart(input, options = {}) {
+  const { width = 900, height = 260, fromSec, toSec } = options;
+  const series = (Array.isArray(input) ? input : []).filter(
+    (item) => Array.isArray(item?.points) && item.points.length,
+  );
+  if (!series.length) return '';
+  const compactMonths = width < 520;
+  const padBottom = compactMonths ? 42 : PAD.bottom;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const end = Number.isFinite(toSec) ? toSec : nowSec;
+  const start = Number.isFinite(fromSec) ? fromSec : end - 365 * 86400;
+  const spanTime = Math.max(1, end - start);
+  const ordered = series.flatMap((item) => item.points);
+  const values = ordered.map((point) => point.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 20;
+  const yMin = min - span * 0.15;
+  const yMax = max + span * 0.15;
+
+  const innerWidth = width - PAD.left - PAD.right;
+  const innerHeight = height - PAD.top - padBottom;
+  const xAt = (sec) => PAD.left + Math.max(0, Math.min(1, (sec - start) / spanTime)) * innerWidth;
+  const yAt = (value) => PAD.top + (1 - (value - yMin) / (yMax - yMin)) * innerHeight;
+
+  const gridRows = 4;
+  const grid = Array.from({ length: gridRows + 1 }, (_, index) => {
+    const value = Math.round(yMin + ((yMax - yMin) * index) / gridRows);
+    const y = yAt(value).toFixed(1);
+    return (
+      `<line class="chart-gridline" x1="${PAD.left}" x2="${width - PAD.right}" y1="${y}" y2="${y}"/>` +
+      `<text class="chart-label" x="${PAD.left - 10}" y="${y}" text-anchor="end" dominant-baseline="middle">${value}</text>`
+    );
+  }).join('');
+
+  const monthFormat = new Intl.DateTimeFormat(getLocale(), { month: 'short' });
+  const startDate = new Date(start * 1000);
+  const endDate = new Date(end * 1000);
+  let cursor = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
+  const endMonth = new Date(endDate.getFullYear(), endDate.getMonth(), 1);
+  const months = [];
+  while (cursor <= endMonth) {
+    const tickSec = Math.floor(cursor.getTime() / 1000);
+    if (tickSec >= start && tickSec <= end) {
+      months.push({ sec: tickSec, label: monthFormat.format(cursor) });
+    }
+    cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+  }
+
+  const monthGrid = months
+    .map((month) => `<line class="chart-month-grid" x1="${xAt(month.sec).toFixed(1)}" x2="${xAt(month.sec).toFixed(1)}" y1="${PAD.top}" y2="${height - padBottom}"/>`)
+    .join('');
+  const monthLabels = months
+    .map((month, index) => {
+      const x = xAt(month.sec).toFixed(1);
+      const anchor = index === 0 ? 'start' : index === months.length - 1 ? 'end' : 'middle';
+      const y = height - 8 - (compactMonths && index % 2 ? 12 : 0);
+      return `<text class="chart-axis chart-month" x="${x}" y="${y}" text-anchor="${anchor}">${escapeXml(month.label)}</text>`;
+    })
+    .join('');
+
+  const paths = series
+    .map((item) => {
+      const line = item.points
+        .map((point, index) => `${index === 0 ? 'M' : 'L'}${xAt(point.endTime).toFixed(1)},${yAt(point.value).toFixed(1)}`)
+        .join(' ');
+      return `<path class="chart-line" style="stroke:${item.color ?? CLASS_COLORS.blitz}" stroke-width="1.5" d="${line}"/>`;
+    })
+    .join('');
+
+  const radius = series.some((item) => item.points.length > 150) ? 2.2 : 3;
+  const dots = series
+    .flatMap((item) =>
+      item.points.map(
+        (point) =>
+          `<circle class="chart-point" cx="${xAt(point.endTime).toFixed(1)}" cy="${yAt(point.value).toFixed(1)}" r="${radius}" fill="${item.color ?? CLASS_COLORS.blitz}"/>`,
+      ),
+    )
+    .join('');
+
+  const pointAttrs = (point, item) => {
+    const attrs = [
+      `data-rating="${point.value}"`,
+      `data-time="${point.endTime ?? 0}"`,
+      `data-kind="${point.kind ?? 'game'}"`,
+    ];
+    if (item?.label) attrs.push(`data-series="${escapeXml(item.label)}"`);
+    if (point.timeClass) attrs.push(`data-time-class="${escapeXml(point.timeClass)}"`);
+    if (point.outcome) attrs.push(`data-outcome="${escapeXml(point.outcome)}"`);
+    if (point.color) attrs.push(`data-color="${escapeXml(point.color)}"`);
+    if (point.opponent) attrs.push(`data-opponent="${escapeXml(point.opponent)}"`);
+    if (point.opponentRating != null) attrs.push(`data-opponent-rating="${point.opponentRating}"`);
+    if (point.ratingDiff != null) attrs.push(`data-diff="${point.ratingDiff}"`);
+    return attrs.join(' ');
+  };
+
+  const hits = series
+    .flatMap((item) =>
+      item.points.map(
+        (point) =>
+          `<circle class="chart-hit" cx="${xAt(point.endTime).toFixed(1)}" cy="${yAt(point.value).toFixed(1)}" r="10" ${pointAttrs(point, item)}/>`,
+      ),
+    )
+    .join('');
+
+  return `<svg class="chart-svg chart-svg--year" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img"
+      aria-label="${escapeXml(t('chart.ariaYear', { series: series.length, points: ordered.length }))}">
+    <g class="chart-grid">${grid}</g>
+    <g class="chart-months">${monthGrid}${monthLabels}</g>
+    ${paths}
+    ${dots}
+    ${hits}
+    <circle class="chart-focus" r="7" fill="none" hidden/>
+  </svg>`;
+}

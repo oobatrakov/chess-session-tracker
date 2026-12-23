@@ -13,7 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request(url, { signal, headers } = {}) {
+async function request(url, { signal, headers, method = 'GET' } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   const forwardAbort = () => controller.abort();
@@ -22,6 +22,7 @@ async function request(url, { signal, headers } = {}) {
   let response;
   try {
     response = await fetch(url, {
+      method,
       signal: controller.signal,
       cache: 'no-store',
       headers,
@@ -62,6 +63,16 @@ export async function fetchText(url, options = {}) {
   const headers = { Accept: 'text/plain', ...(options.headers ?? {}) };
   const response = await request(url, { ...options, headers });
   return response.text();
+}
+
+/** HEAD нужен, чтобы проверять свежесть выгрузки без скачивания тела. */
+export async function fetchHead(url, options = {}) {
+  const headers = { Accept: 'text/plain', ...(options.headers ?? {}) };
+  const response = await request(url, { ...options, method: 'HEAD', headers });
+  return {
+    lastModified: response.headers.get('last-modified') ?? '',
+    etag: response.headers.get('etag') ?? '',
+  };
 }
 
 /** NDJSON (по строке на объект) — формат выгрузки партий Lichess. */

@@ -81,7 +81,8 @@
     <section id="session" hidden>
       <div class="scope">
         <div class="player">
-          <img id="avatar" class="avatar" alt="" width="56" height="56" referrerpolicy="no-referrer">
+          <img id="avatar" class="avatar" alt="" width="56" height="56" referrerpolicy="no-referrer"
+            src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20fill='%23122131'/%3E%3Ctext%20x='32'%20y='45'%20font-size='34'%20text-anchor='middle'%20fill='%23D8FF63'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
           <div class="player-id">
             <div class="player-name">
               <span id="display-name"></span>
@@ -105,11 +106,6 @@
           <button class="btn btn--ghost btn--danger" id="end-btn" type="button" data-i18n="player.end">Завершить</button>
         </div>
       </div>
-
-      <p class="api-note" id="api-note" hidden>
-        <span data-i18n="status.chesscomSlow">Chess.com API задерживает новые партии. W/L/D могут быть неполными, пока архив не обновится.</span>
-        <a id="api-note-link" href="https://www.chess.com/games/archive/" target="_blank" rel="noreferrer" data-i18n="status.chesscomArchive">Архив Chess.com ↗</a>
-      </p>
 
       <p class="note" id="session-note" hidden></p>
       <p class="alert" id="session-error" role="alert" hidden></p>
@@ -291,6 +287,7 @@
             <button class="btn btn--ghost btn--sm" id="longterm-btn" type="button" data-i18n="insights.longtermBtn">За 12 месяцев</button>
           </div>
           <div class="chart chart--small" id="longterm-chart"></div>
+          <div class="chart-legend longterm-legend" id="longterm-legend"></div>
           <div class="chart-caption" id="longterm-caption"></div>
         </article>
       </section>

@@ -1,6 +1,6 @@
 // Провайдер Chess.com: публичный API, CORS открыт.
 
-import { fetchJson } from '../http.js';
+import { fetchHead, fetchJson, fetchText } from '../http.js';
 import { TIME_CLASSES, monthsSince, normName, outcomeOf, toRating } from '../session.js';
 
 export const id = 'chesscom';
@@ -87,6 +87,168 @@ export function durationFromPgn(pgn) {
   const toEpoch = (date, time) => Date.UTC(date[0], date[1] - 1, date[2], time[0], time[1], time[2]) / 1000;
   const duration = toEpoch(endDate, endTime) - toEpoch(startDate, startTime);
   return duration > 0 && duration < 6 * 3600 ? duration : null;
+}
+
+/** Контроль времени из PGN: 60 -> bullet, 300 -> blitz, 600 -> rapid. Daily/classical не нужны. */
+export function timeClassFromTimeControl(value) {
+  if (!value || value.includes('/')) return null;
+  const base = Number(String(value).split(/[+-]/)[0]);
+  if (!Number.isFinite(base) || base <= 0) return null;
+  if (base < 180) return 'bullet';
+  if (base < 600) return 'blitz';
+  if (base < 1800) return 'rapid';
+  return null;
+}
+
+function pgnHeader(game, name) {
+  return new RegExp(`\\[${name} "([^"]*)"\\]`).exec(game)?.[1] ?? '';
+}
+
+function pgnTimestamp(date, time) {
+  if (!date || !time) return null;
+  const [year, month, day] = date.split('.').map(Number);
+  const [hours, minutes, seconds] = time.split(':').map(Number);
+  if (![year, month, day, hours, minutes, seconds].every(Number.isFinite)) return null;
+  const value = Date.UTC(year, month - 1, day, hours, minutes, seconds);
+  return Number.isFinite(value) ? Math.floor(value / 1000) : null;
+}
+
+function pgnLinkUuid(link) {
+  if (!link) return '';
+  try {
+    return new URL(link).pathname.split('/').filter(Boolean).pop() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function pgnTermination(game, outcome) {
+  if (outcome === 'win') return 'win';
+  if (outcome === 'draw') return 'draw';
+  const text = pgnHeader(game, 'Termination').toLowerCase();
+  if (text.includes('time')) return 'time';
+  if (text.includes('resign')) return 'resign';
+  if (text.includes('checkmate')) return 'mate';
+  if (text.includes('abandon')) return 'abandon';
+  return 'other';
+}
+
+/**
+ * Разбирает многопартийный PGN Chess.com. Нужен как быстрый источник свежих
+ * партий: JSON-архив может отставать, а PGN-выгрузка обновляется отдельно.
+ */
+export function parsePgnGames(pgn, username) {
+  if (!pgn) return [];
+  const me = normName(username);
+  const games = [];
+  const chunks = String(pgn).split(/(?=\[Event ")/).filter((chunk) => chunk.startsWith('[Event "'));
+
+  for (const chunk of chunks) {
+    const variant = pgnHeader(chunk, 'Variant');
+    if (variant && variant.toLowerCase() !== 'standard') continue;
+
+    const timeClass = timeClassFromTimeControl(pgnHeader(chunk, 'TimeControl'));
+    if (!TIME_CLASSES.includes(timeClass)) continue;
+
+    const white = pgnHeader(chunk, 'White');
+    const black = pgnHeader(chunk, 'Black');
+    const side = normName(white) === me ? 'white' : normName(black) === me ? 'black' : null;
+    if (!side) continue;
+
+    const result = pgnHeader(chunk, 'Result');
+    const outcome = result === '1/2-1/2'
+      ? 'draw'
+      : result === '1-0'
+        ? side === 'white' ? 'win' : 'loss'
+        : result === '0-1'
+          ? side === 'black' ? 'win' : 'loss'
+          : null;
+    if (!outcome) continue;
+
+    const endDay = pgnHeader(chunk, 'EndDate') || pgnHeader(chunk, 'UTCDate');
+    const endClock = pgnHeader(chunk, 'EndTime') || pgnHeader(chunk, 'UTCTime');
+    const endTime = pgnTimestamp(endDay, endClock);
+    if (!endTime) continue;
+
+    const startDay = pgnHeader(chunk, 'UTCDate') || pgnHeader(chunk, 'Date');
+    const startClock = pgnHeader(chunk, 'UTCTime') || pgnHeader(chunk, 'StartTime');
+    const startTime = pgnTimestamp(startDay, startClock);
+    const link = pgnHeader(chunk, 'Link');
+    const uuid = pgnLinkUuid(link);
+
+    const mine = side === 'white'
+      ? { username: white, rating: pgnHeader(chunk, 'WhiteElo') }
+      : { username: black, rating: pgnHeader(chunk, 'BlackElo') };
+    const theirs = side === 'white'
+      ? { username: black, rating: pgnHeader(chunk, 'BlackElo') }
+      : { username: white, rating: pgnHeader(chunk, 'WhiteElo') };
+
+    games.push({
+      id: `cc:${uuid || endTime}`,
+      url: link,
+      endTime,
+      startTime,
+      duration: durationFromPgn(chunk) ?? (startTime && endTime > startTime ? endTime - startTime : null),
+      timeClass,
+      rated: pgnHeader(chunk, 'Rated') !== '0',
+      color: side,
+      outcome,
+      myRating: toRating(mine.rating),
+      ratingDiff: null,
+      opponent: theirs.username || '—',
+      opponentRating: toRating(theirs.rating),
+      opponentResult: pgnHeader(chunk, 'Termination'),
+      opening: openingFromPgn(chunk),
+      accuracy: null,
+      termination: pgnTermination(chunk, outcome),
+      source: id,
+    });
+  }
+
+  return games.sort((a, b) => a.endTime - b.endTime);
+}
+
+const pgnCache = new Map();
+
+async function getPgnMonth(username, year, month, { signal } = {}) {
+  const url = `${API}/player/${segment(username)}/games/${year}/${String(month).padStart(2, '0')}/pgn`;
+  const key = `${segment(username)}:${year}-${month}`;
+  const cached = pgnCache.get(key);
+  let version = '';
+  try {
+    const head = await fetchHead(url, { signal });
+    version = head.lastModified || head.etag || '';
+  } catch {
+    /* HEAD не обязателен: без него просто скачаем PGN. */
+  }
+  if (cached && version && cached.version === version) return cached.games;
+
+  let text;
+  try {
+    text = await fetchText(url, { signal });
+  } catch (error) {
+    if (error?.status === 404) {
+      pgnCache.set(key, { version, games: [] });
+      return [];
+    }
+    throw error;
+  }
+  const games = parsePgnGames(text, username);
+  pgnCache.set(key, { version, games });
+  return games;
+}
+
+/** Свежие партии Chess.com из PGN за диапазон дней. */
+export async function getFreshGames(username, { fromSec, toSec, signal } = {}) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const start = fromSec ?? nowSec - 3 * 86400;
+  const end = toSec ?? nowSec;
+  const months = monthsSince(start, end, 13);
+  const games = [];
+  for (const [year, month] of months) {
+    games.push(...(await getPgnMonth(username, year, month, { signal })));
+  }
+  return games.filter((game) => game.endTime >= start && game.endTime <= end).sort((a, b) => a.endTime - b.endTime);
 }
 
 export function normalizeGame(raw, username) {

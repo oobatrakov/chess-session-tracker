@@ -2,6 +2,7 @@
 // Чистые функции — покрыты тестами.
 
 import { t } from './i18n.js';
+import { TIME_CLASSES } from './session.js';
 
 export const TIME_BUCKETS = [
   { id: 'night', label: 'Ночь', hint: '0–6', from: 0, to: 6 },
@@ -262,6 +263,74 @@ export function monthlyRatingSeries(games) {
   const result = {};
   for (const [timeClass, points] of byClass) {
     result[timeClass] = [...points.values()].sort((a, b) => a.endTime - b.endTime);
+  }
+  return result;
+}
+
+/** Скользящее окно из 12 календарных месяцев, заканчивающееся текущим месяцем. */
+export function rollingYearWindow(nowSec = Math.floor(Date.now() / 1000)) {
+  const now = new Date(nowSec * 1000);
+  const from = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+  return { fromSec: Math.floor(from.getTime() / 1000), toSec: nowSec };
+}
+
+function yearPoint(game) {
+  return {
+    value: game.myRating,
+    outcome: game.outcome,
+    endTime: game.endTime,
+    timeClass: game.timeClass,
+    color: game.color,
+    opponent: game.opponent,
+    opponentRating: game.opponentRating,
+    ratingDiff: game.ratingDiff,
+    kind: 'game',
+  };
+}
+
+function aggregateYearPoints(games, limit) {
+  if (games.length <= limit) return games.map(yearPoint);
+
+  const lastBy = (bucket) => {
+    const map = new Map();
+    for (const game of games) map.set(bucket(game), game);
+    return [...map.values()];
+  };
+
+  const daily = lastBy((game) => {
+    const date = new Date(game.endTime * 1000);
+    return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+  });
+  if (daily.length <= limit) return daily.map(yearPoint);
+
+  const weekly = lastBy((game) => {
+    const date = new Date(game.endTime * 1000);
+    const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+    return Math.floor(day / 7);
+  });
+  return weekly.map(yearPoint);
+}
+
+/**
+ * Ряд рейтинга за окно: по одной точке на партию, а при большом объёме —
+ * последняя точка дня/недели. Возвращает объект по контролям.
+ */
+export function yearRatingSeries(games, { fromSec, toSec, limit = 300 } = {}) {
+  const window = fromSec == null || toSec == null ? rollingYearWindow(toSec) : { fromSec, toSec };
+  const byClass = new Map();
+
+  for (const game of games ?? []) {
+    if (game.myRating == null) continue;
+    if (!TIME_CLASSES.includes(game.timeClass)) continue;
+    if (game.endTime < window.fromSec || game.endTime > window.toSec) continue;
+    if (!byClass.has(game.timeClass)) byClass.set(game.timeClass, []);
+    byClass.get(game.timeClass).push(game);
+  }
+
+  const result = {};
+  for (const [timeClass, list] of byClass) {
+    list.sort((a, b) => a.endTime - b.endTime);
+    result[timeClass] = aggregateYearPoints(list, limit);
   }
   return result;
 }

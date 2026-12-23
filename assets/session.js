@@ -87,15 +87,23 @@ export function withRatingHistory(games) {
 }
 
 /** Объединяет партии без дублей, пересчитывает историю рейтинга и хранит последние MAX_GAMES. */
-export function mergeGames(existing, incoming) {
+export function mergeGames(existing, incoming, { limit = MAX_GAMES } = {}) {
   const byId = new Map();
+  const mergeOne = (previous, next) => {
+    if (!previous) return next;
+    const merged = { ...previous, ...next };
+    if (next.accuracy == null && previous.accuracy != null) merged.accuracy = previous.accuracy;
+    if (!next.opening && previous.opening) merged.opening = previous.opening;
+    return merged;
+  };
   for (const game of existing ?? []) {
     if (game?.id) byId.set(game.id, game);
   }
   for (const game of incoming ?? []) {
-    if (game?.id) byId.set(game.id, game);
+    if (!game?.id) continue;
+    byId.set(game.id, mergeOne(byId.get(game.id), game));
   }
-  return withRatingHistory([...byId.values()]).slice(-MAX_GAMES);
+  return withRatingHistory([...byId.values()]).slice(-limit);
 }
 
 export function latestEndTime(games) {

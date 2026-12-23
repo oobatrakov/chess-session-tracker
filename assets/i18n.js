@@ -66,9 +66,7 @@ const DICT = {
     'session.rating': 'Рейтинг за сессию',
     'session.ratingFrom': 'от {rating}',
     'filters.aria': 'Контроль времени за сессию',
-    'status.chesscomLag': 'Chess.com может отдавать новые партии с задержкой',
-    'status.chesscomSlow': 'Chess.com API задерживает новые партии. W/L/D могут быть неполными, пока архив не обновится.',
-    'status.chesscomArchive': 'Архив Chess.com ↗',    'session.noGames': 'партий пока нет',
+    'session.noGames': 'партий пока нет',
     'session.noRatingData': 'нет данных о рейтинге',
     'session.ratingByClass': 'изменение по каждому контролю',
     'session.lastGamesEmpty': 'Пока нет завершённых партий в этой сессии',
@@ -211,6 +209,7 @@ const DICT = {
     'chart.summaryMulti': '{series} контролей, {points} точек',
     'chart.summarySingle': 'партий: {points}, с {first} до {last}',
     'chart.aria': 'График рейтинга: {summary}',
+    'chart.ariaYear': 'Годовой график рейтинга: {series} линии, {points} точек',
     'tooltip.vs': 'против {name}',
 
     'tip.lossStreak': 'Серия поражений: {count}. Сделайте паузу и вернитесь свежим.',
@@ -294,9 +293,7 @@ const DICT = {
     'session.rating': 'Session rating',
     'session.ratingFrom': 'from {rating}',
     'filters.aria': 'Time control for this session',
-    'status.chesscomLag': 'Chess.com may delay new games',
-    'status.chesscomSlow': 'Chess.com API is delaying new games. W/L/D may be incomplete until the archive updates.',
-    'status.chesscomArchive': 'Chess.com archive ↗',
+
     'session.noGames': 'no games yet',
     'session.noRatingData': 'no rating data',
     'session.ratingByClass': 'change by time control',
@@ -439,6 +436,7 @@ const DICT = {
     'chart.summaryMulti': 'controls: {series}, points: {points}',
     'chart.summarySingle': 'games: {points}, from {first} to {last}',
     'chart.aria': 'Rating chart: {summary}',
+    'chart.ariaYear': 'Yearly rating chart: {series} lines, {points} points',
     'tooltip.vs': 'vs {name}',
 
     'tip.lossStreak': 'Loss streak: {count}. Take a break and come back fresh.',
