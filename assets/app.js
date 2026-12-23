@@ -7,9 +7,11 @@ import {
   aggregateOpponents,
   chartSeries,
   latestEndTime,
+  liveSessionCounts,
   mergeGames,
   restartSessionState,
   selectGames,
+  statsBaselineFrom,
   summarize,
   totalPlayTime,
 } from './session.js';
@@ -169,6 +171,7 @@ let avatarFailed = false;
 let avatarHydrating = false;
 let avatarChecked = false;
 let lastJsonSyncAt = 0;
+let lastStats = null;
 
 /* ---------- утилиты ---------- */
 
@@ -380,7 +383,6 @@ async function startSession(providerId, name, timeClass, period = 'session') {
     renderSiteTabs();
     renderClassOptions();
 
-    const ratings = await provider.getRatings(profile.username).catch(() => ({}));
     const nowSec = Math.floor(Date.now() / 1000);
     const fromSec = nowSec - (HISTORY_DAYS + MARGIN_DAYS) * DAY;
     const rawGames = await provider.getGames(profile.username, { fromSec, toSec: nowSec });
@@ -388,6 +390,14 @@ async function startSession(providerId, name, timeClass, period = 'session') {
       ? await provider.getFreshGames(profile.username, { fromSec: nowSec - 3 * DAY, toSec: nowSec }).catch(() => [])
       : [];
     const games = mergeGames([], [...rawGames, ...freshGames]);
+
+    // /stats обновляется быстрее архива; сохраняем точку отсчёта для живого W/L/D.
+    const stats = provider.getStats
+      ? await provider.getStats(profile.username).catch(() => null)
+      : null;
+    const ratings = stats
+      ? Object.fromEntries(TIME_CLASSES.map((timeClass) => [timeClass, stats[timeClass]?.rating ?? null]))
+      : await provider.getRatings(profile.username).catch(() => ({}));
 
     const allowedClasses = provider.classes ?? [];
     const chosenClass = timeClass === 'all' || allowedClasses.includes(timeClass) ? timeClass : 'all';
@@ -402,6 +412,7 @@ async function startSession(providerId, name, timeClass, period = 'session') {
       startedAt: Date.now(),
       sinceEndTime: latestEndTime(games),
       anchors: ratings,
+      liveStats: stats ? statsBaselineFrom(stats) : null,
       games,
       timeClass: chosenClass,
       period: PERIODS.some((item) => item.id === period) ? period : 'session',
@@ -413,6 +424,7 @@ async function startSession(providerId, name, timeClass, period = 'session') {
     filtersKey = '';
     lastSyncAt = Date.now();
     lastJsonSyncAt = Date.now();
+    lastStats = stats;
     lastError = '';
     liveGame = null;
     loadLongtermCache();
@@ -457,6 +469,7 @@ function endSession() {
   stopPolling();
   state = null;
   liveGame = null;
+  lastStats = null;
   lastError = '';
   lastSyncAt = 0;
   filtersKey = '';
@@ -480,6 +493,7 @@ function restartSession() {
 
   state = restartSessionState(state);
   freshGames = 0;
+  lastStats = null;
   lastError = '';
   filtersKey = '';
   saveState();
@@ -530,6 +544,19 @@ async function refresh({ manual = false, reason = '' } = {}) {
     }
 
     state.games = games;
+
+    // Официальный /stats обновляется быстрее архива. Он даёт живой W/L/D и рейтинг,
+    // даже пока PGN/JSON ещё не догнали последние партии.
+    if (provider.getStats) {
+      try {
+        const stats = await provider.getStats(state.username);
+        if (!state.liveStats) state.liveStats = statsBaselineFrom(stats);
+        lastStats = stats;
+      } catch {
+        /* если stats недоступен, остаётся слой по партиям */
+      }
+    }
+
     state.lastSyncAt = Date.now();
     lastSyncAt = Date.now();
     lastError = '';
@@ -613,6 +640,71 @@ async function loadLongterm() {
 
 /* ---------- отрисовка ---------- */
 
+function gameCountsByClass(summary) {
+  const counts = {};
+  for (const game of summary.rows ?? []) {
+    const entry = counts[game.timeClass] ?? { wins: 0, losses: 0, draws: 0, games: 0 };
+    if (game.outcome === 'win') entry.wins += 1;
+    else if (game.outcome === 'loss') entry.losses += 1;
+    else entry.draws += 1;
+    entry.games += 1;
+    counts[game.timeClass] = entry;
+  }
+  return counts;
+}
+
+/**
+ * Накладывает живой W/L/D и рейтинг из /stats на сводку сессии.
+ * Список последних партий и графики остаются по архиву.
+ */
+function applyLiveStats(summary, live, stats) {
+  if (!live || !stats || summary.period !== 'session' || !state) return;
+  const visible = state.timeClass === 'all' ? TIME_CLASSES : [state.timeClass];
+  const gameCounts = gameCountsByClass(summary);
+  const chosen = {};
+
+  for (const timeClass of visible) {
+    const fromGames = gameCounts[timeClass] ?? { wins: 0, losses: 0, draws: 0, games: 0 };
+    const fromStats = live[timeClass];
+    chosen[timeClass] = fromStats && fromStats.games > fromGames.games ? fromStats : fromGames;
+  }
+
+  summary.wins = visible.reduce((sum, timeClass) => sum + (chosen[timeClass]?.wins ?? 0), 0);
+  summary.losses = visible.reduce((sum, timeClass) => sum + (chosen[timeClass]?.losses ?? 0), 0);
+  summary.draws = visible.reduce((sum, timeClass) => sum + (chosen[timeClass]?.draws ?? 0), 0);
+  summary.total = summary.wins + summary.losses + summary.draws;
+
+  const byClass = new Map((summary.byClass ?? []).map((bucket) => [bucket.class, bucket]));
+  for (const timeClass of visible) {
+    const counts = chosen[timeClass];
+    if (!counts?.games) continue;
+    const bucket =
+      byClass.get(timeClass) ?? {
+        class: timeClass,
+        games: 0,
+        anchor: state.anchors?.[timeClass] ?? null,
+        current: null,
+        delta: null,
+      };
+    bucket.games = counts.games;
+
+    const latest = (summary.rows ?? []).find((game) => game.timeClass === timeClass && game.myRating != null);
+    const stat = stats[timeClass];
+    const statDate = Number(stat?.lastDate) || 0;
+    if (stat?.rating != null && statDate >= (latest?.endTime ?? 0)) {
+      bucket.current = stat.rating;
+    } else if (latest?.myRating != null) {
+      bucket.current = latest.myRating;
+    }
+    bucket.delta = bucket.current != null && bucket.anchor != null ? bucket.current - bucket.anchor : null;
+    byClass.set(timeClass, bucket);
+  }
+
+  summary.byClass = [...byClass.values()]
+    .filter((bucket) => visible.includes(bucket.class) && bucket.games > 0)
+    .sort((a, b) => TIME_CLASSES.indexOf(a.class) - TIME_CLASSES.indexOf(b.class));
+}
+
 function render() {
   const active = Boolean(state);
   if (ui.setup) ui.setup.hidden = active;
@@ -643,6 +735,8 @@ function render() {
   ui.endBtn.disabled = false;
 
   const summary = summarize(state, { timeClass: state.timeClass, period: 'session' });
+  const live = liveSessionCounts(state, lastStats);
+  applyLiveStats(summary, live, lastStats);
 
   ui.wins.textContent = String(summary.wins);
   ui.losses.textContent = String(summary.losses);
@@ -651,8 +745,8 @@ function render() {
   renderRating(summary);
   renderScoreStats(summary);
   renderPlaytime(summary);
-  renderFilters();
-  renderWaiting();
+  renderFilters(live);
+  renderWaiting(live);
   renderLast10(summary);
   renderLiveGame();
   renderLog(summary);
@@ -863,7 +957,7 @@ function renderMinimal(summary) {
   }
 }
 
-function renderFilters() {
+function renderFilters(live) {
   const sessionGames = selectGames(state.games, {
     period: 'session',
     timeClass: 'all',
@@ -875,7 +969,15 @@ function renderFilters() {
     counts[game.timeClass] = (counts[game.timeClass] ?? 0) + 1;
   }
 
-  if (!sessionGames.length) {
+  if (live) {
+    for (const timeClass of TIME_CLASSES) {
+      const liveGames = live[timeClass]?.games ?? 0;
+      if (liveGames > (counts[timeClass] ?? 0)) counts[timeClass] = liveGames;
+    }
+    counts.all = TIME_CLASSES.reduce((sum, timeClass) => sum + (counts[timeClass] ?? 0), 0);
+  }
+
+  if (!counts.all) {
     ui.filters.hidden = true;
     ui.filters.innerHTML = '';
     filtersKey = 'empty';
@@ -900,11 +1002,12 @@ function renderFilters() {
     .join('');
 }
 
-function renderWaiting() {
+function renderWaiting(live) {
   if (!ui.waitingNote || !state) return;
 
-  const anySession = summarize(state, { timeClass: 'all', period: 'session' }).total;
-  if (state.demo || anySession > 0) {
+  const anyGame = summarize(state, { timeClass: 'all', period: 'session' }).total;
+  const anyLive = live ? TIME_CLASSES.some((timeClass) => (live[timeClass]?.games ?? 0) > 0) : false;
+  if (state.demo || anyGame > 0 || anyLive) {
     ui.waitingNote.hidden = true;
     ui.waitingNote.textContent = '';
     return;

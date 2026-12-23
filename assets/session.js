@@ -197,6 +197,61 @@ export function summarize(state, options = {}) {
 }
 
 /**
+ * Точка отсчёта живой статистики: record/last.date на старте сессии.
+ * Нужна, потому что официальный архив Chess.com обновляется пачками, а /stats — быстрее.
+ */
+export function statsBaselineFrom(stats) {
+  const records = {};
+  const lastDate = {};
+  for (const timeClass of TIME_CLASSES) {
+    const row = stats?.[timeClass];
+    records[timeClass] = {
+      win: Math.max(0, Number(row?.record?.win) || 0),
+      loss: Math.max(0, Number(row?.record?.loss) || 0),
+      draw: Math.max(0, Number(row?.record?.draw) || 0),
+    };
+    lastDate[timeClass] = Math.max(0, Number(row?.lastDate) || 0);
+  }
+  return { records, lastDate };
+}
+
+/**
+ * W/L/D текущей сессии для живого слоя.
+ * Берём партии до момента baseline из уже загруженной истории и прибавляем
+ * прирост официального record после baseline. Так новые партии видны сразу,
+ * а те, что успели попасть в stats, но ещё не в архиве, не теряются.
+ */
+export function liveSessionCounts(state, stats) {
+  if (!state || !stats || !state.liveStats) return null;
+  const result = {};
+
+  for (const timeClass of TIME_CLASSES) {
+    const row = stats[timeClass];
+    if (!row) continue;
+    const baseline = state.liveStats.records?.[timeClass] ?? { win: 0, loss: 0, draw: 0 };
+    const cutoff = Number(state.liveStats.lastDate?.[timeClass]) || 0;
+    const base = { wins: 0, losses: 0, draws: 0 };
+
+    if (cutoff > 0) {
+      for (const game of state.games ?? []) {
+        if (game.timeClass !== timeClass) continue;
+        if (game.endTime <= (state.sinceEndTime ?? 0)) continue;
+        if (game.endTime > cutoff) continue;
+        if (game.outcome === 'win') base.wins += 1;
+        else if (game.outcome === 'loss') base.losses += 1;
+        else base.draws += 1;
+      }
+    }
+
+    const wins = base.wins + Math.max(0, (row.record?.win ?? 0) - baseline.win);
+    const losses = base.losses + Math.max(0, (row.record?.loss ?? 0) - baseline.loss);
+    const draws = base.draws + Math.max(0, (row.record?.draw ?? 0) - baseline.draw);
+    result[timeClass] = { wins, losses, draws, games: wins + losses + draws };
+  }
+  return result;
+}
+
+/**
  * Сбрасывает точку отсчёта сессии, сохраняя загруженную историю партий.
  * Якоря рейтинга — последний известный рейтинг по каждому контролю.
  */
@@ -217,6 +272,7 @@ export function restartSessionState(state, nowMs = Date.now()) {
     startedAt: nowMs,
     sinceEndTime: nowSec,
     anchors,
+    liveStats: null,
     lastSyncAt: nowMs,
   };
 }

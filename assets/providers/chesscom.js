@@ -307,11 +307,29 @@ export async function getProfile(username, options = {}) {
   };
 }
 
-export async function getRatings(username, options = {}) {
+export async function getStats(username, options = {}) {
   const stats = await fetchJson(`${API}/player/${segment(username)}/stats`, options);
+  const result = {};
+  for (const timeClass of classes) {
+    const row = stats?.[`chess_${timeClass}`];
+    result[timeClass] = {
+      record: {
+        win: Math.max(0, Number(row?.record?.win) || 0),
+        loss: Math.max(0, Number(row?.record?.loss) || 0),
+        draw: Math.max(0, Number(row?.record?.draw) || 0),
+      },
+      rating: toRating(row?.last?.rating),
+      lastDate: Math.max(0, Number(row?.last?.date) || 0),
+    };
+  }
+  return result;
+}
+
+export async function getRatings(username, options = {}) {
+  const stats = await getStats(username, options);
   const ratings = {};
   for (const timeClass of classes) {
-    ratings[timeClass] = toRating(stats?.[`chess_${timeClass}`]?.last?.rating);
+    ratings[timeClass] = stats[timeClass]?.rating ?? null;
   }
   return ratings;
 }
