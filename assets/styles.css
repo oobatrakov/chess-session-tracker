@@ -2785,6 +2785,38 @@ body:not(.has-session) .main-nav {
   font-size: 12px;
 }
 
+.api-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgba(13, 24, 36, 0.35);
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.api-note[hidden] {
+  display: none;
+}
+
+.api-note a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.api-note a:hover {
+  color: var(--text);
+}
+
 .alert {
   border-radius: 2px;
   background: rgba(255, 122, 89, 0.08);

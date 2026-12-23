@@ -110,6 +110,8 @@ const ui = {
   minimalRatingLabel: el('minimal-rating-label'),
   minimalStreak: el('minimal-streak'),
   waitingNote: el('waiting-note'),
+  apiNote: el('api-note'),
+  apiNoteLink: el('api-note-link'),
   winrateValue: el('winrate-value'),
   accuracyMiniValue: el('accuracy-mini-value'),
   streakValue: el('streak-value'),
@@ -555,6 +557,7 @@ function render() {
   if (ui.setup) ui.setup.hidden = active;
   if (ui.session) ui.session.hidden = !active;
   document.body.classList.toggle('has-session', active);
+  renderApiNote();
 
   if (!active) {
     setMinimalMode(false, { syncToggle: true });
@@ -860,8 +863,16 @@ function renderLast10(summary) {
   }
 }
 
-function renderLiveGame() {
-  if (!ui.livePill) return;
+function renderApiNote() {
+  if (!ui.apiNote) return;
+  const visible = Boolean(state && !state.demo && state.provider === 'chesscom');
+  ui.apiNote.hidden = !visible;
+  if (visible && ui.apiNoteLink) {
+    ui.apiNoteLink.href = `https://www.chess.com/games/archive/${encodeURIComponent(state.username)}`;
+  }
+}
+
+function renderLiveGame() {  if (!ui.livePill) return;
   if (!liveGame) {
     ui.livePill.hidden = true;
     return;
